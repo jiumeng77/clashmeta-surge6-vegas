@@ -1,0 +1,95 @@
+name: Build ClashMetaForAndroid APK (Surge 6 Vegas UI)
+
+on:
+  workflow_dispatch:
+    inputs:
+      cmfa_ref:
+        description: "MetaCubeX/ClashMetaForAndroid tag"
+        required: false
+        default: "v2.11.39"
+      build_variant:
+        description: "Gradle variant"
+        required: false
+        default: "assembleMetaDebug"
+  push:
+    branches: [main]
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout kit
+        uses: actions/checkout@v4
+        with:
+          path: kit
+
+      - name: Checkout ClashMetaForAndroid
+        uses: actions/checkout@v4
+        with:
+          repository: MetaCubeX/ClashMetaForAndroid
+          ref: ${{ github.event.inputs.cmfa_ref || 'v2.11.39' }}
+          submodules: recursive
+          path: cmfa
+
+      - name: Inject Surge6 Vegas UI and mount home
+        run: |
+          mkdir -p cmfa/design/src/main/java/com/github/kr328/clash/design/surge6
+          cp -r kit/design/src/main/java/com/github/kr328/clash/design/surge6/* \
+                cmfa/design/src/main/java/com/github/kr328/clash/design/surge6/
+          cp kit/design/src/main/res/layout/design_surge6_main.xml \
+             cmfa/design/src/main/res/layout/design_surge6_main.xml
+          python3 kit/patches/apply_patch.py cmfa
+          cd cmfa && git diff --stat
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Setup Go (MetaCubeX build)
+        uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
+        with:
+          go-download-base-url: 'https://github.com/MetaCubeX/go/releases/download/build'
+          go-version: '1.26'
+
+      - name: Apply Go patches
+        working-directory: cmfa
+        run: |
+          cd $(go env GOROOT)
+          for p in $GITHUB_WORKSPACE/cmfa/.github/patch/*.patch; do patch --verbose -p 1 < "$p"; done
+
+      - name: Cache Go
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-go-${{ hashFiles('cmfa/**/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-
+
+      - name: Update CA
+        working-directory: cmfa
+        run: |
+          sudo apt-get update && sudo apt-get install -y ca-certificates
+          sudo update-ca-certificates
+          cp -f /etc/ssl/certs/ca-certificates.crt core/src/foss/golang/clash/component/ca/ca-certificates.crt
+
+      - name: Build APK
+        working-directory: cmfa
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon app:${{ github.event.inputs.build_variant || 'assembleMetaDebug' }}
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClashMeta-Surge6-Vegas-APK
+          if-no-files-found: error
+          path: |
+            cmfa/app/build/outputs/apk/**/*.apk
