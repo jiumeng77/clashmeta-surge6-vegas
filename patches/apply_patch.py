@@ -135,3 +135,17 @@ if gw.exists() and not real.exists():
     gw.chmod(gw.stat().st_mode | stat.S_IEXEC)
     real.chmod(real.stat().st_mode | stat.S_IEXEC)
 print("gradlew wrapper installed")
+
+# --- CMakeLists: tolerate missing git submodule info in CI checkout ---
+cm = root / "core/src/main/cpp/CMakeLists.txt"
+cs = cm.read_text()
+cs = cs.replace(
+    'list(GET COMMIT_HASH 1 COMMIT_HASH)',
+    'list(LENGTH COMMIT_HASH _ch_len)\nif(_ch_len GREATER 1)\n  list(GET COMMIT_HASH 1 COMMIT_HASH)\nelse()\n  set(COMMIT_HASH "0000000")\nendif()'
+)
+cs = cs.replace(
+    'list(GET CURRENT_BRANCH 1 CURRENT_BRANCH)',
+    'list(LENGTH CURRENT_BRANCH _cb_len)\nif(_cb_len GREATER 1)\n  list(GET CURRENT_BRANCH 1 CURRENT_BRANCH)\nelse()\n  set(CURRENT_BRANCH "ci")\nendif()'
+)
+cm.write_text(cs)
+print("CMakeLists git-info guard applied")
