@@ -127,8 +127,7 @@ if gw.exists() and not real.exists():
         "code=$?\n"
         "cat /tmp/gradle-build.log\n"
         "if [ $code -ne 0 ]; then\n"
-        "  grep -E '^e: |error:|FAILED|What went wrong|Caused by|Execution failed|Compilation error|Unresolved reference|Type mismatch|Cannot find|No such|SDK location|NDK|OutOfMemory|Could not' /tmp/gradle-build.log | head -40 | while IFS= read -r line; do echo \"::error::$line\"; done\n"
-        "  tail -30 /tmp/gradle-build.log | while IFS= read -r line; do echo \"::error::TAIL $line\"; done\n"
+        "  python3 -c \"import pathlib; lines=pathlib.Path('/tmp/gradle-build.log').read_text(errors='ignore').splitlines(); hits=[l for l in lines if any(k in l for k in ('CMake Error','error:','FAILED','What went wrong','Caused by','e: '))]; tail=lines[-50:]; msg=' | '.join(hits[-15:]+['TAIL:']+tail); print('::error::'+msg.replace('%','%25')[:6000])\"\n"
         "fi\n"
         "exit $code\n"
     )
