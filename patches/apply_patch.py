@@ -113,3 +113,25 @@ s = s.replace("""    private suspend fun MainDesign.fetchTraffic() {
 p.write_text(s)
 assert "SetMode" in p.read_text() and "pushTraffic" in p.read_text()
 print("patch applied to", root)
+
+# --- gradlew wrapper: surface build errors as GitHub annotations ---
+import os, shutil, stat
+gw = root / "gradlew"
+real = root / "gradlew.real"
+if gw.exists() and not real.exists():
+    shutil.copy(gw, real)
+    gw.write_text(
+        "#!/bin/sh\n"
+        "set +e\n"
+        "./gradlew.real \"$@\" > /tmp/gradle-build.log 2>&1\n"
+        "code=$?\n"
+        "cat /tmp/gradle-build.log\n"
+        "if [ $code -ne 0 ]; then\n"
+        "  grep -E '^e: |error:|FAILED|What went wrong|Caused by|Execution failed|Compilation error|Unresolved reference|Type mismatch|Cannot find|No such|SDK location|NDK|OutOfMemory|Could not' /tmp/gradle-build.log | head -40 | while IFS= read -r line; do echo \"::error::$line\"; done\n"
+        "  tail -30 /tmp/gradle-build.log | while IFS= read -r line; do echo \"::error::TAIL $line\"; done\n"
+        "fi\n"
+        "exit $code\n"
+    )
+    gw.chmod(gw.stat().st_mode | stat.S_IEXEC)
+    real.chmod(real.stat().st_mode | stat.S_IEXEC)
+print("gradlew wrapper installed")
