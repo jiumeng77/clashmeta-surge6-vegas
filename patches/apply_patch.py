@@ -148,3 +148,27 @@ cs = cs.replace(
 )
 cm.write_text(cs)
 print("CMakeLists git-info guard applied")
+
+# --- CMakeLists: replace fragile git-info block with fixed CI values ---
+import re as _re
+cm2 = root / "core/src/main/cpp/CMakeLists.txt"
+cs2 = cm2.read_text()
+cs2 = _re.sub(
+    r"# 获取git hash.*?# 获取生成时间",
+    'set(COMMIT_HASH "0000000")\nset(CURRENT_BRANCH "ci")\n\n# 获取生成时间',
+    cs2, flags=_re.S,
+)
+cm2.write_text(cs2)
+assert 'git submodule foreach' not in cm2.read_text()
+print("CMakeLists git-info block replaced")
+
+# --- core/build.gradle.kts: configureCMake also depends on Go build (Gemini diagnosis) ---
+cg = root / "core/build.gradle.kts"
+gs = cg.read_text()
+gs = gs.replace(
+    'if (name.startsWith("buildCMake$cmakeName[$abi]"))',
+    'if (name.startsWith("buildCMake$cmakeName[$abi]") || name.startsWith("configureCMake$cmakeName[$abi]"))'
+)
+cg.write_text(gs)
+assert "configureCMake$cmakeName" in cg.read_text()
+print("configureCMake Go dependency added")
