@@ -22,7 +22,7 @@ jobs:
       - name: Checkout kit
         uses: actions/checkout@v4
         with:
-          path: kit
+          path: kit 
 
       - name: Checkout ClashMetaForAndroid
         uses: actions/checkout@v4
